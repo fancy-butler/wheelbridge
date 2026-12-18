@@ -61,7 +61,7 @@ class Engine(threading.Thread):
         self.wheel = None
         self._snap = Snapshot()
         self._lock = threading.Lock()
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self._cmds: list = []
         self._learn_until = 0.0
         self._learn: dict[int, list[int]] = {}
@@ -120,7 +120,7 @@ class Engine(threading.Thread):
         return time.monotonic() < self._learn_until
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     # ------------------------------------------------------------ thread
     def _connect(self) -> None:
@@ -147,7 +147,7 @@ class Engine(threading.Thread):
         rate_t, rate_n, rate = last_t, 0, 0.0
         err = ""
         try:
-            while not self._stop.is_set():
+            while not self._halt.is_set():
                 with self._lock:
                     cmds, self._cmds = self._cmds, []
                 for fn in cmds:
