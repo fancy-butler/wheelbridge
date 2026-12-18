@@ -21,8 +21,24 @@ class Tee(io.TextIOBase):
             st.flush()
 
 
+def selftest() -> int:
+    from wheelbridge.hw.sdl_wheel import _load_sdl
+    S = _load_sdl()
+    ok = S.SDL_Init(S.SDL_INIT_JOYSTICK | S.SDL_INIT_HAPTIC)
+    v = S.SDL_GetVersion()
+    print(f"selftest: SDL {v} init={bool(ok)}")
+    import rtmidi  # noqa: F401
+    print("selftest: rtmidi ok")
+    return 0 if ok else 1
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        raise SystemExit(selftest())
     here = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else __file__)
+    if not os.access(here, os.W_OK):           # installed under Program Files
+        here = os.path.join(os.path.expanduser("~"), "Documents")
+        os.makedirs(here, exist_ok=True)
     path = os.path.join(here, "WheelBridge-probe-report.txt")
     print("Wheel Bridge probe\n")
     pulse = input("Test force feedback too? The wheel will tug gently once. "

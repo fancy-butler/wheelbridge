@@ -14,8 +14,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: pip install . pytest
@@ -24,28 +24,59 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    env:
+      SDL_CHECK_VERSION: "0"
+      SDL_DOC_GENERATOR: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install . pyinstaller
-      # Let PySDL3 fetch its Windows SDL3 build now, so it ships inside the exe.
-      - run: python -c "import sdl3; print(sdl3.SDL_GetVersion())"
-        env: { SDL_CHECK_VERSION: "0", SDL_DOC_GENERATOR: "0" }
-      - run: >
-          pyinstaller --noconfirm --onefile --windowed --name WheelBridge
-          --collect-all sdl3 --collect-all rtmidi
-          packaging/wheelbridge_entry.py
-      - run: >
-          pyinstaller --noconfirm --onefile --console --name WheelBridgeProbe
-          --collect-all sdl3
-          packaging/probe_entry.py
-      - uses: actions/upload-artifact@v4
+      - name: Fetch SDL3 so it ships inside the build
+        run: python -c "import sdl3; print(sdl3.SDL_GetVersion())"
+      - name: Version
+        shell: bash
+        run: echo "VER=$(python -c 'import wheelbridge; print(wheelbridge.__version__)')" >> "$GITHUB_ENV"
+
+      # Installed app: one folder, two programs sharing the same libraries.
+      - name: Build app folder
+        shell: bash
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name WheelBridge --distpath dist/gui \
+            --collect-all sdl3 --collect-all rtmidi packaging/wheelbridge_entry.py
+          pyinstaller --noconfirm --onedir --console --name WheelBridgeProbe --distpath dist/probe \
+            --collect-all sdl3 --collect-all rtmidi packaging/probe_entry.py
+          mkdir -p dist/app
+          cp -r dist/gui/WheelBridge/. dist/app/
+          cp -rn dist/probe/WheelBridgeProbe/. dist/app/
+      - name: Smoke test the frozen build
+        run: dist/app/WheelBridgeProbe.exe --selftest
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          } else { $iscc = "iscc" }
+          & $iscc "/DAppVersion=$env:VER" packaging/windows/wheelbridge.iss
+
+      # Portable probe: one exe to download and double-click, no install.
+      - name: Build portable probe
+        run: >
+          pyinstaller --noconfirm --onefile --console --name WheelBridgeProbe-portable
+          --distpath dist --collect-all sdl3 packaging/probe_entry.py
+
+      - uses: actions/upload-artifact@v5
         with:
           name: WheelBridge-windows
-          path: dist/*.exe
+          path: |
+            dist/WheelBridge-Setup-*.exe
+            dist/WheelBridgeProbe-portable.exe
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          files: |
+            dist/WheelBridge-Setup-*.exe
+            dist/WheelBridgeProbe-portable.exe
           generate_release_notes: true
