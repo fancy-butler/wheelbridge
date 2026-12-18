@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Wheel Bridge
+Comment=Racing wheel and pedals to MIDI, with force feedback
+Exec=wheelbridge
+Icon=input-gaming
+Categories=AudioVideo;Audio;Midi;
+Terminal=false

@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: pip install . pytest
+      - run: pytest -q tests
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install . pyinstaller
+      # Let PySDL3 fetch its Windows SDL3 build now, so it ships inside the exe.
+      - run: python -c "import sdl3; print(sdl3.SDL_GetVersion())"
+        env: { SDL_CHECK_VERSION: "0", SDL_DOC_GENERATOR: "0" }
+      - run: >
+          pyinstaller --noconfirm --onefile --windowed --name WheelBridge
+          --collect-all sdl3 --collect-all rtmidi
+          packaging/wheelbridge_entry.py
+      - run: >
+          pyinstaller --noconfirm --onefile --console --name WheelBridgeProbe
+          --collect-all sdl3
+          packaging/probe_entry.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WheelBridge-windows
+          path: dist/*.exe
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true
